@@ -1,0 +1,11 @@
+{
+  "name": "codex-crew",
+  "owner": { "name": "Bonnate" },
+  "plugins": [
+    {
+      "name": "codex-crew",
+      "source": "./",
+      "description": "Background, parallel, crash-safe Codex CLI jobs for Claude Code."
+    }
+  ]
+}

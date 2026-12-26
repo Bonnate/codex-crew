@@ -1,0 +1,6 @@
+{
+  "name": "codex-crew",
+  "version": "1.0.0",
+  "description": "Run OpenAI Codex CLI jobs from Claude Code in the background, in parallel, without losing them to context compaction, exits or crashes.",
+  "license": "MIT"
+}
