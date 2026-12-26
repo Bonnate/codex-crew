@@ -45,16 +45,25 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 const sleepSync = ms => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
 const ensureDir = d => { mkdirSync(d, { recursive: true }); return d }
 const readJson = (p, fallback = null) => {
-  try { return JSON.parse(readFileSync(p, 'utf8').replace(/^\uFEFF/, '')) } catch { return fallback }
+  // A writer may be mid-replace on Windows; retry briefly before giving up.
+  for (let i = 0; i < 20; i++) {
+    try { return JSON.parse(readFileSync(p, 'utf8').replace(/^\uFEFF/, '')) } catch (e) {
+      if (e.code === 'ENOENT' && !existsSync(dirname(p))) return fallback
+      if (i === 19) return fallback
+      sleepSync(25 + i * 10)
+    }
+  }
 }
 const writeJson = (p, v) => {
   const tmp = `${p}.${process.pid}.${randomBytes(3).toString('hex')}.tmp`
   writeFileSync(tmp, JSON.stringify(v, null, 2))
   for (let i = 0; ; i++) {
     try { renameSync(tmp, p); return } catch (e) {
-      // Windows refuses a rename while another process is reading the target; retry briefly.
-      if (i > 40) { rmSync(tmp, { force: true }); throw e }
-      sleepSync(25)
+      // Windows refuses a rename while another process (a reader, antivirus, indexer) has the
+      // target open. Retry with backoff for ~6s, then fall back to an in-place write.
+      if (i < 60) { sleepSync(20 + i * 3); continue }
+      try { writeFileSync(p, readFileSync(tmp)); rmSync(tmp, { force: true }); return } catch {}
+      rmSync(tmp, { force: true }); throw e
     }
   }
 }
@@ -286,8 +295,15 @@ async function runTurn(id, n) {
   const tdir = turnDir(id, n)
   const update = mut => {
     // Only the runner writes job.json while the turn runs; the caller signals via files (cancel).
-    job = loadJob(id); const t = job.turns.find(x => x.n === n)
-    mut(job, t); job.updatedAt = now(); saveJob(job)
+    // A failed save must never kill the runner (and with it the Codex process): log and go on.
+    try {
+      const fresh = loadJob(id)
+      if (fresh) job = fresh
+      const t = job.turns.find(x => x.n === n)
+      mut(job, t); job.updatedAt = now(); saveJob(job)
+    } catch (e) {
+      try { appendFileSync(join(tdir, 'runner.log'), `${now()} state save failed: ${e.message}\n`) } catch {}
+    }
   }
   const cancelled = () => existsSync(join(dir, 'cancel'))
   const heartbeat = setInterval(() => update(j => { j.heartbeatAt = now(); j.runnerPid = process.pid }), HEARTBEAT_MS)

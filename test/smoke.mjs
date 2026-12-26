@@ -100,4 +100,16 @@ await test('runner killed mid-turn becomes lost, resume continues the codex sess
   assert.match(r.out, /resumed=true/)
 })
 
+await test('runner survives many readers polling its state file', async () => {
+  const { spawn } = await import('node:child_process')
+  const id = startJob(['-C', folder('r'), 'SLEEP 12'])
+  const readers = [1, 2, 3, 4, 5, 6].map(() => spawn(process.execPath, ['-e',
+    `const fs=require('fs');const p=process.argv[1];const end=Date.now()+11000;while(Date.now()<end){try{fs.readFileSync(p)}catch{}}`,
+    join(env.CODEX_CREW_HOME, 'jobs', id, 'job.json')], { stdio: 'ignore' }))
+  const r = crew(['wait', id, '--timeout', '60'])
+  readers.forEach(c => c.kill())
+  assert.equal(r.code, 0, r.out)
+  assert.equal(job(id).status, 'done')
+})
+
 console.log(process.exitCode ? 'some tests failed' : 'all tests passed', `(${root})`)
