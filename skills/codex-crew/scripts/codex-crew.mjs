@@ -60,7 +60,7 @@ const writeJson = (p, v) => {
 }
 const readText = (p, fallback = '') => { try { return readFileSync(p, 'utf8') } catch { return fallback } }
 const clip = (s, n) => (s && s.length > n ? s.slice(0, n) + `\n… (${s.length - n} more chars)` : s || '')
-const oneLine = (s, n = 160) => clip(String(s || '').replace(/\s+/g, ' ').trim(), n)
+const oneLine = (s, n = 160) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t }
 const normPath = p => { const r = resolve(p); return WIN ? r.toLowerCase() : r }
 const pidAlive = pid => {
   if (!pid) return false
